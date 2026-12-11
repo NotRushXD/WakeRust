@@ -186,14 +186,14 @@ public class RustBackgroundService extends Service {
             if (wasMissed || wasOutgoing || wasAnswered) {
                 // Wait 1.6s so Android writes the finalized entry to CallLog
                 new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> inspectLatestCallLog(wasMissed, wasOutgoing, capturedNum, elapsedMs),
+                    () -> inspectLatestCallLog(wasMissed, wasOutgoing, wasAnswered, capturedNum, elapsedMs),
                     1600L
                 );
             }
         }
     }
 
-    private void inspectLatestCallLog(boolean wasMissed, boolean wasOutgoing, String fallbackNumber, long elapsedMs) {
+    private void inspectLatestCallLog(boolean wasMissed, boolean wasOutgoing, boolean wasAnswered, String fallbackNumber, long elapsedMs) {
         String name = "";
         String number = fallbackNumber != null ? fallbackNumber : "";
         int type = -1;

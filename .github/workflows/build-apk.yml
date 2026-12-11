@@ -32,9 +32,27 @@ jobs:
         run: flutter test
         continue-on-error: true
 
-      - name: Build Release APK
+      - name: Build Release APK (retries only on network problems)
+        shell: bash
         run: |
-          for i in 1 2 3; do flutter build apk --release --target-platform android-arm64 && exit 0; echo "Retry $i"; sleep 40; done; exit 1
+          set +e
+          for i in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
+            code=${PIPESTATUS[0]}
+            if [ "$code" -eq 0 ]; then exit 0; fi
+            if grep -qiE "Could not resolve|Could not GET|Connection reset|Read timed out|timed out|UnknownHost|Premature end|SSLHandshake|502 Bad|503 Service" build.log; then
+              echo "Network problem, retry $i of 3"; sleep 30
+            else
+              echo "Real code error, not retrying."; break
+            fi
+          done
+          {
+            echo "## Build failed. The real error(s):"
+            echo '```'
+            grep -nE "error:|^e: |FAILURE:|What went wrong|Execution failed|cannot find symbol" -A4 build.log | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
