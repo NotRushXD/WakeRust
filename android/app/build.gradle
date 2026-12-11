@@ -1,0 +1,56 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+android {
+    namespace = "com.rust.assistant"
+    compileSdk = 35
+    ndkVersion = flutter.ndkVersion
+
+    androidResources {
+        // keep the wake word model uncompressed so it loads fast
+        noCompress 'onnx'
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = "com.rust.assistant"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 50
+        versionName = "5.0.0"
+        multiDexEnabled = true
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    // Offline, open-source wake word engine (sherpa-onnx keyword spotting, Apache-2.0).
+    // The AAR + model are bundled in this project: no account, no key, no download at build time.
+    implementation files('libs/sherpa-onnx-2.0.3.aar')
+}
+
+flutter {
+    source = "../.."
+}
