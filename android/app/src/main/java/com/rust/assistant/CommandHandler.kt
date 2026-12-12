@@ -59,11 +59,37 @@ class CommandHandler(context: Context) {
 
     private val brain = BrainClient(context)
 
+    private val defaultAliases = mapOf(
+        "yt" to "youtube", "insta" to "instagram", "ig" to "instagram", "fb" to "facebook", "wa" to "whatsapp",
+        "whatsap" to "whatsapp", "watsapp" to "whatsapp", "tg" to "telegram", "gpay" to "google pay",
+        "gmaps" to "google maps", "maps" to "google maps", "playstore" to "play store", "torch" to "flashlight"
+    )
+
+    /** Short names taught in the app chat ("yt = youtube"), shared through Flutter's SharedPreferences. */
+    private fun applyAliases(text: String): String {
+        val map = HashMap<String, String>(defaultAliases)
+        try {
+            val sp = ctx.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            sp.getString("flutter.rust_aliases_v1", null)?.let { raw ->
+                val o = org.json.JSONObject(raw)
+                o.keys().forEach { k -> map[k.lowercase()] = o.getString(k).lowercase() }
+            }
+        } catch (_: Exception) {}
+        var out = text
+        for (k in map.keys.sortedByDescending { it.length }) {
+            val v = map[k]!!
+            if (v.split(" ").contains(k)) continue
+            out = out.replace(Regex("\\b" + Regex.escape(k) + "\\b", RegexOption.IGNORE_CASE), v)
+        }
+        return out
+    }
+
     /** Entry point: plans multi-part sentences, runs each step in order, and joins the replies. */
     fun handle(raw: String, p: Personality): CommandResult {
         var cleaned = raw.trim().replace(Regex("^(?:hey|hi|ok|okay)\\s+(?:rust|kite|rio)[,.!]?\\s*", RegexOption.IGNORE_CASE), "")
         cleaned = cleaned.replace(Regex("[,.!?]+\\s*$"), "")
         if (cleaned.isBlank()) return CommandResult("I didn't catch that.", ok = false)
+        cleaned = applyAliases(cleaned)
         val steps = CommandPlanner.plan(cleaned)
         if (steps.size <= 1) return handleOrAsk(steps.firstOrNull() ?: cleaned, p)
         val replies = ArrayList<String>()

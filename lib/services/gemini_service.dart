@@ -25,7 +25,7 @@ class GeminiService {
 
     final detected = LanguageDetector.detect(userText, configuredMode: languageMode);
     final langInstr = LanguageDetector.promptInstructionFor(detected, languageMode);
-    final memBlock = memories.isEmpty ? '' : '\nUser facts remembered locally:\n- ${memories.take(10).join('\n- ')}';
+    final memBlock = memories.isEmpty ? '' : '\nUser facts remembered locally:\n- ${memories.take(40).join('\n- ')}';
     final locBlock = (locationLabel != null && locationLabel.isNotEmpty) ? '\nUser city: $locationLabel.' : '';
 
     final systemPrompt = '${persona.systemPrompt}\n$langInstr$locBlock$memBlock\n'
@@ -37,6 +37,9 @@ class GeminiService {
         'ALWAYS answer the user\'s LATEST message on its own merits; earlier turns are only context. Never repeat an earlier reply, never deflect, '
         'and never talk about your code, architecture or systems unless the user clearly asks about them (then answer briefly and honestly, without refusing). '
         'Greetings and small talk get a short friendly reply in your persona. Ignore the speaking style of earlier replies written by a different persona. '
+        'LONG-TERM MEMORY: the facts listed above are things the user told you; always use them (names, nicknames, shortcuts, preferences, corrections). '
+        'When the user tells you something worth remembering permanently (their name, a nickname or shortcut like "yt = youtube", a preference, a correction, a personal fact), '
+        'answer normally and add ONE extra last line exactly like [[REMEMBER: short fact in third person]]. Never add it for ordinary questions or small talk. '
         'Be helpful and natural; keep it short unless the user asks for a paragraph or long answer. '
         'You can read images, summarize them and solve riddles in them. '
         'You support only English, Hindi and Hinglish. If the user writes in or asks for any other language, '

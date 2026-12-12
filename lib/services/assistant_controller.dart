@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'alias_store.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
@@ -441,6 +442,16 @@ class AssistantController extends ChangeNotifier {
       }
     }
 
+    // 1b. Teaching a short name: "yt = youtube" (kept until the user clears app data)
+    final learnedAlias = await AliasStore.tryLearn(trimmed);
+    if (learnedAlias != null) {
+      await _addMessage('assistant', learnedAlias);
+      coreState = CoreState.idle;
+      notifyListeners();
+      await speak(learnedAlias);
+      return;
+    }
+
     // 2. Fuzzy Persona / Wake Word Matching (NEVER say "I didn't understand")
     String effectiveInput = trimmed;
     final fuzzyMatch = FuzzyMatcher.matchPersonaWake(trimmed, persona);
@@ -461,6 +472,8 @@ class AssistantController extends ChangeNotifier {
       }
       effectiveInput = fuzzyMatch.strippedCommand;
     }
+
+    effectiveInput = await AliasStore.apply(effectiveInput);
 
     // 3. Try Local & Native Command Router
     final localRes = await router.route(effectiveInput, persona: persona, settings: settings);
@@ -527,10 +540,18 @@ class AssistantController extends ChangeNotifier {
       memories: memories,
       locationLabel: settings.lastCity,
     );
-    await _addMessage('assistant', reply);
+    // Gemini may ask us to remember a fact: "[[REMEMBER: ...]]" (stored locally, never shown)
+    final tag = RegExp(r'\[\[REMEMBER:\s*(.+?)\]\]', caseSensitive: false);
+    for (final m in tag.allMatches(reply)) {
+      final fact = m.group(1)!.trim();
+      if (fact.isNotEmpty && !(await db.getMemories()).contains(fact)) await db.addMemory(fact);
+    }
+    memoryCount = (await db.getMemories()).length;
+    final shown = reply.replaceAll(tag, '').trim();
+    await _addMessage('assistant', shown);
     coreState = CoreState.idle;
     notifyListeners();
-    await speak(reply);
+    await speak(shown);
   }
 
   Future<void> confirmPendingEmail() async {

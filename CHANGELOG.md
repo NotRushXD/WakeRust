@@ -1,5 +1,7 @@
 ## 5.0.0
 
+- Memory: teach short names ("yt = youtube", "X matlab Y"), kept until app data is cleared, works in chat and wake mode; Gemini auto-remembers facts you tell it ([[REMEMBER]] tag, stored locally).
+
 - Chat brain fix: Gemini was given the OLDEST 10 messages (so it got stuck repeating old answers); now uses the latest turns only, plus a stronger general-assistant prompt. Plain chat skips the extra intent call (faster).
 - Reset now clears every option (app settings, wake/bubble prefs, persona, API key).
 
