@@ -201,6 +201,7 @@ class AssistantService : Service() {
         if (destroyed) return
         phase = Phase.LISTENING
         gotResult = false
+        lastRecError = 0
         listenStartedAt = System.currentTimeMillis()
         overlay.update(BubbleState.LISTENING, personality)
         emitState()
@@ -208,12 +209,28 @@ class AssistantService : Service() {
 
         main.removeCallbacks(listenTimeout)
         main.postDelayed(listenTimeout, LISTEN_MS)
-        main.postDelayed({ launchRecognizer() }, 250L) // small gap so wake word/TTS release the mic
+        main.postDelayed({ launchRecognizer() }, 450L) // small gap so wake word/TTS release the mic
+    }
+
+    private var lastRecError = 0
+
+    private fun reportRecError() {
+        val why = when (lastRecError) {
+            SpeechRecognizer.ERROR_AUDIO -> "Microphone error: another app (Google 'Hey Google') may be using the mic."
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer is busy. Close the Google app / assistant and try again."
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is missing."
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                "Speech recognition needs internet or the offline speech pack (Google > Voice > Offline speech recognition)."
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH, 0 -> return
+            else -> "Speech recognition failed (code $lastRecError)."
+        }
+        emit("assistant_error", why)
     }
 
     private val listenTimeout = Runnable {
         if (phase == Phase.LISTENING && !gotResult) {
             destroyRecognizer()
+            reportRecError()
             goToSleep()
         }
     }
@@ -244,6 +261,7 @@ class AssistantService : Service() {
 
                 override fun onError(error: Int) {
                     if (phase != Phase.LISTENING || gotResult) return
+                    lastRecError = error
                     val left = LISTEN_MS - (System.currentTimeMillis() - listenStartedAt)
                     val fatal = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                     if (!fatal && left > 1500L) {
@@ -252,6 +270,7 @@ class AssistantService : Service() {
                     } else {
                         main.removeCallbacks(listenTimeout)
                         destroyRecognizer()
+                        reportRecError()
                         goToSleep()
                     }
                 }

@@ -125,11 +125,15 @@ class WakeWordManager(
 
             val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBuf <= 0) throw IllegalStateException("Microphone is not available.")
-            val rec = AudioRecord(
-                MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, CHUNK * 2 * 4)
-            )
+            val bufSize = maxOf(minBuf, CHUNK * 2 * 4)
+            // VOICE_RECOGNITION is the source meant for keyword spotting; fall back to MIC if it can't start.
+            var rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufSize)
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                try { rec.release() } catch (_: Exception) {}
+                rec = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufSize)
+            }
             record = rec
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 throw IllegalStateException("Microphone is busy. Close other apps that use it.")
@@ -140,6 +144,8 @@ class WakeWordManager(
             val shorts = ShortArray(CHUNK)
             val floats = FloatArray(CHUNK)
             var detected = false
+            var silentChunks = 0
+            var warnedSilent = false
             var gain = 1f // gentle auto-gain so quiet / far speech still reaches the model
 
             while (!run.stop.get() && !detected) {
@@ -148,6 +154,13 @@ class WakeWordManager(
                 if (n == 0) continue
                 var peak = 0
                 for (i in 0 until n) { val a = if (shorts[i] < 0) -shorts[i].toInt() else shorts[i].toInt(); if (a > peak) peak = a }
+                if (peak == 0) {
+                    silentChunks++
+                    if (silentChunks == 60 && !warnedSilent) { // ~6 s of pure digital silence
+                        warnedSilent = true
+                        main.post { onError("Microphone is silent: another app (usually Google 'Hey Google' / Assistant) is using it. Turn off Hey Google, then try again.") }
+                    }
+                } else silentChunks = 0
                 if (peak > 600) { // ignore pure silence/noise floor
                     val target = (9000f / peak).coerceIn(1f, 6f)
                     gain += (target - gain) * 0.2f
