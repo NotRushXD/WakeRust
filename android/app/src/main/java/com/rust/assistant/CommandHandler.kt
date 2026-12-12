@@ -57,7 +57,36 @@ class CommandHandler(context: Context) {
 
     private var torchOn = false
 
+    private val brain = BrainClient(context)
+
+    /** Entry point: plans multi-part sentences, runs each step in order, and joins the replies. */
     fun handle(raw: String, p: Personality): CommandResult {
+        var cleaned = raw.trim().replace(Regex("^(?:hey|hi|ok|okay)\\s+(?:rust|kite|rio)[,.!]?\\s*", RegexOption.IGNORE_CASE), "")
+        cleaned = cleaned.replace(Regex("[,.!?]+\\s*$"), "")
+        if (cleaned.isBlank()) return CommandResult("I didn't catch that.", ok = false)
+        val steps = CommandPlanner.plan(cleaned)
+        if (steps.size <= 1) return handleOrAsk(steps.firstOrNull() ?: cleaned, p)
+        val replies = ArrayList<String>()
+        var anyOk = false
+        var sleep = false
+        for ((i, step) in steps.withIndex()) {
+            val r = handleOne(step, p)
+            if (r.ok) { anyOk = true; replies.add(r.reply) } else replies.add("I could not do $step")
+            if (r.sleep) { sleep = true; break }
+            if (i < steps.size - 1) try { Thread.sleep(1000) } catch (_: InterruptedException) {}
+        }
+        return CommandResult(replies.joinToString(". "), ok = anyOk, sleep = sleep)
+    }
+
+    /** Single step; if the offline parser doesn't know it, ask Gemini (user's own key) for a short answer. */
+    private fun handleOrAsk(step: String, p: Personality): CommandResult {
+        val r = handleOne(step, p)
+        if (r.ok || r.sleep) return r
+        val ans = brain.answer(step, p)
+        return if (ans != null) CommandResult(ans, ok = true, info = true) else r
+    }
+
+    private fun handleOne(raw: String, p: Personality): CommandResult {
         val text = raw.lowercase(Locale.US).replace(Regex("[^a-z0-9\\s']"), " ").replace(Regex("\\s+"), " ").trim()
         if (text.isEmpty()) return CommandResult("I didn't catch that.", ok = false)
 
@@ -98,6 +127,39 @@ class CommandHandler(context: Context) {
         if (Regex("\\b(what'?s the date|today'?s date|what day|which day)\\b").containsMatchIn(text)) {
             val d = DateFormat.getDateInstance(DateFormat.FULL).format(Date())
             return CommandResult("Today is $d.", info = true)
+        }
+
+        // --- spotify ---
+        Regex("^(?:play|search) (.+) on spotify$").find(text)?.let {
+            return openUri("https://open.spotify.com/search/" + Uri.encode(it.groupValues[1]), p, "Playing ${it.groupValues[1]} on Spotify")
+        }
+
+        // --- timer / alarm ---
+        Regex("^(?:set |start )?(?:a )?timer (?:for )?(\\d+) ?(second|seconds|sec|minute|minutes|min|hour|hours)$").find(text)?.let {
+            val n = it.groupValues[1].toInt()
+            val secs = when { it.groupValues[2].startsWith("h") -> n * 3600; it.groupValues[2].startsWith("m") -> n * 60; else -> n }
+            return startActivitySafe(Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, secs)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true), p, "Timer set for ${it.groupValues[1]} ${it.groupValues[2]}")
+        }
+        Regex("^(?:set )?(?:an )?alarm (?:for |at )?(\\d{1,2})(?: ?(?:[: ]) ?(\\d{2}))? ?(am|pm)?$").find(text)?.let {
+            var h = it.groupValues[1].toInt()
+            val m = it.groupValues[2].ifEmpty { "0" }.toInt()
+            val ap = it.groupValues[3]
+            if (ap == "pm" && h < 12) h += 12
+            if (ap == "am" && h == 12) h = 0
+            if (h > 23 || m > 59) return CommandResult("That time doesn't look right.", ok = false)
+            return startActivitySafe(Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                .putExtra(android.provider.AlarmClock.EXTRA_HOUR, h)
+                .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, m)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true), p, "Alarm set for %d:%02d".format(h, m))
+        }
+
+        // --- battery ---
+        if (Regex("\\b(battery)\\b").containsMatchIn(text) && Regex("\\b(how much|what|level|percent|status|kitni)\\b").containsMatchIn(text)) {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val lvl = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            return CommandResult("Battery is at $lvl percent.", info = true)
         }
 
         // --- settings screens ---

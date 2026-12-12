@@ -6,6 +6,7 @@ import '../models/alarm_item.dart';
 import '../models/app_settings.dart';
 import '../models/note_item.dart';
 import '../models/persona.dart';
+import 'command_planner.dart';
 import 'database_service.dart';
 import 'language_detector.dart';
 import 'native_bridge_service.dart';
@@ -63,7 +64,60 @@ class CommandRouter {
 
   CommandRouter({required this.native, required this.db});
 
+  /// Entry point. Understands several commands in one sentence
+  /// ("open youtube and search lofi", "open whatsapp and call ravi") and runs them in order.
   Future<CommandResult> route(
+    String rawText, {
+    required PersonaProfile persona,
+    required AppSettings settings,
+  }) async {
+    final steps = CommandPlanner.plan(rawText);
+    if (steps.length < 2) {
+      return _routeOne(steps.isEmpty ? rawText : steps.first, persona: persona, settings: settings);
+    }
+
+    final replies = <String>[];
+    String? failed;
+    String? openModal;
+    PendingEmailDraft? pendingEmail;
+    PersonaId? switchPersona;
+    var anyHandled = false;
+
+    for (var i = 0; i < steps.length; i++) {
+      final step = steps[i];
+      final res = await _routeOne(step, persona: persona, settings: settings);
+      if (res.handled) {
+        anyHandled = true;
+        if (res.reply.isNotEmpty) replies.add(res.reply);
+        openModal = res.openModal ?? openModal;
+        pendingEmail = res.pendingEmail ?? pendingEmail;
+        switchPersona = res.switchPersona ?? switchPersona;
+      } else {
+        failed = step;
+        break;
+      }
+      if (i < steps.length - 1) {
+        // give the previous app a moment to come to the front before the next action
+        await Future.delayed(const Duration(milliseconds: 1000));
+      }
+    }
+
+    // Nothing understood: let the normal brain / Gemini path handle the whole sentence.
+    if (!anyHandled) return CommandResult.unhandled;
+
+    if (failed != null) {
+      replies.add('${persona.userTitle}, I could not do "$failed".');
+    }
+    return CommandResult(
+      handled: true,
+      reply: replies.join(' '),
+      openModal: openModal,
+      pendingEmail: pendingEmail,
+      switchPersona: switchPersona,
+    );
+  }
+
+  Future<CommandResult> _routeOne(
     String rawText, {
     required PersonaProfile persona,
     required AppSettings settings,

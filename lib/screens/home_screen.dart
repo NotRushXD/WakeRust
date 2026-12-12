@@ -10,7 +10,6 @@ import '../widgets/modals/calendar_modal.dart';
 import '../widgets/modals/call_logs_modal.dart';
 import '../widgets/modals/mail_modal.dart';
 import '../widgets/modals/memory_modal.dart';
-import '../widgets/personality_cards.dart';
 import '../widgets/modals/notes_lists_modal.dart';
 import '../widgets/quick_action_chips.dart';
 import '../widgets/reminders_card.dart';
@@ -72,6 +71,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _chatFeed(AssistantController c, Color accent) => ChatFeed(
+        accent: accent,
+        messages: c.messages,
+        pendingEmail: c.pendingEmail,
+        onConfirmEmail: c.confirmPendingEmail,
+        onCancelEmail: c.cancelPendingEmail,
+      );
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -115,23 +122,26 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                   ),
                   const SizedBox(height: 8),
-                  if (!typing) PersonalityCards(controller: c),
+                  if (!typing)
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(children: [
                   const SizedBox(height: 6),
-                  if (!typing) GlowingCore(
+                  GlowingCore(
                     persona: persona,
                     state: c.coreState,
                     liveTranscript: c.liveTranscript,
                     onTap: c.toggleCoreListening,
                   ),
                   const SizedBox(height: 6),
-                  if (!typing) RemindersCard(
+                  RemindersCard(
                     accent: accent,
                     alarms: c.activeAlarms,
                     onAddTap: () => _openModal('alarm'),
                     onDelete: c.deleteAlarm,
                   ),
                   const SizedBox(height: 4),
-                  if (!typing) QuickActionChips(
+                  QuickActionChips(
                     accent: accent,
                     gmailUnread: gmailUnread,
                     onCommand: c.handleUserInput,
@@ -139,15 +149,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     onClearChat: c.clearChat,
                   ),
                   const SizedBox(height: 4),
-                  Expanded(
-                    child: ChatFeed(
-                      accent: accent,
-                      messages: c.messages,
-                      pendingEmail: c.pendingEmail,
-                      onConfirmEmail: c.confirmPendingEmail,
-                      onCancelEmail: c.cancelPendingEmail,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                            child: Text(
+                              c.assistantStatusText,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: accent.withValues(alpha: 0.8), fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ]),
+                      ),
                     ),
-                  ),
+                  // Compact chat preview on the home page (fixed height); full height while typing.
+                  if (typing)
+                    Expanded(child: _chatFeed(c, accent))
+                  else
+                    SizedBox(height: 150, child: _chatFeed(c, accent)),
                   BottomInputBar(
                     hintText: persona.inputHint,
                     accent: accent,

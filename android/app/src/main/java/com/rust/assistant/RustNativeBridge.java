@@ -200,6 +200,12 @@ public class RustNativeBridge implements MethodChannel.MethodCallHandler {
                     result.success(true);
                     break;
                 }
+                case "setAppMicBusy": {
+                    Boolean busy = call.argument("busy");
+                    AssistantService.setAppMicBusy(busy != null && busy);
+                    result.success(true);
+                    break;
+                }
                 case "testWakeWord":
                     AssistantService.testWakeWord(ctx);
                     result.success(true);
@@ -639,10 +645,17 @@ public class RustNativeBridge implements MethodChannel.MethodCallHandler {
 
     private void testNotificationSound(Context ctx) {
         try {
-            Uri u = RustChannels.notifySound(ctx);
-            if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            Ringtone r = RingtoneManager.getRingtone(ctx, u);
-            if (r != null) r.play();
+            RustChannels.ensure(ctx);
+            androidx.core.app.NotificationCompat.Builder b =
+                new androidx.core.app.NotificationCompat.Builder(ctx, RustChannels.REMINDERS)
+                    .setSmallIcon(ctx.getApplicationInfo().icon)
+                    .setContentTitle("Rust")
+                    .setContentText("Test notification - sound and alert are working.")
+                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true);
+            android.app.NotificationManager nm =
+                (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(7777, b.build());
         } catch (Exception ignored) {}
     }
 

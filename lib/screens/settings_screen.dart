@@ -53,6 +53,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _confirmReset() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: HudTheme.bgMid,
+        title: const Text('Reset settings?'),
+        content: const Text('Warning: this will reset all settings to default. Do you want to reset?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCEL')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('YES', style: TextStyle(color: HudTheme.coralRed, fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    // Keep the Gemini key and city; everything else goes back to defaults.
+    final fresh = AppSettings(
+      geminiApiKey: _apiKeyCtrl.text.trim(),
+      lastCity: _draft.lastCity,
+      lastLat: _draft.lastLat,
+      lastLon: _draft.lastLon,
+    );
+    setState(() => _draft = fresh);
+    await widget.controller.updateSettings(fresh);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings reset to default')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accent = _activePersona.coreColor;
@@ -70,20 +101,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ('PROXY', hasKey ? 'SET' : 'NOT SET', hasKey),
     ];
 
-    final voices = widget.controller.availableVoices;
-    final voiceOptions = <Map<String, String>>[
-      {'name': '', 'locale': _draft.speechAccent, 'label': 'System Default (${_draft.speechAccent})'},
-      ...(() {
-        final lang = _draft.speechAccent.substring(0, 2).toLowerCase();
-        final matching = voices.where((v) => v['locale']!.toLowerCase().replaceAll('_', '-').startsWith(lang)).toList();
-        return matching.isNotEmpty ? matching : voices;
-      })().map((v) => {
-            'name': v['name']!,
-            'locale': v['locale']!,
-            'label': '${v['locale']} • ${v['name']}',
-          }),
-    ];
-    final currentVoiceKey = voiceOptions.any((v) => v['name'] == _draft.voiceName) ? _draft.voiceName : '';
 
     return Scaffold(
       backgroundColor: HudTheme.bgDeep,
@@ -237,7 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Slider(
                           min: 0.1,
                           max: 0.95,
-                          value: ((cfg['sensitivity'] as num?)?.toDouble() ?? 0.7).clamp(0.1, 0.95).toDouble(),
+                          value: ((cfg['sensitivity'] as num?)?.toDouble() ?? 0.8).clamp(0.1, 0.95).toDouble(),
                           onChanged: (v) => setState(() {
                             widget.controller.assistantConfig['sensitivity'] = v;
                           }),
@@ -424,79 +441,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }),
           const SizedBox(height: 14),
 
-          // 8. SPEECH ACCENT & VOICE PICKER DROPDOWNS + PITCH/SPEED SLIDERS
-          _sectionTitle('SPEECH RECOGNITION ACCENT', accent),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            value: _accents.containsKey(_draft.speechAccent) ? _draft.speechAccent : 'en-IN',
-            dropdownColor: HudTheme.bgMid,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: HudTheme.bgMid,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            items: _accents.entries
-                .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                .toList(),
-            onChanged: (v) {
-              if (v != null) {
-                setState(() {
-                  final sameLang = _draft.voiceLocale.toLowerCase().startsWith(v.substring(0, 2).toLowerCase());
-                  _draft = _draft.copyWith(
-                    speechAccent: v,
-                    languageMode: v.startsWith('hi') ? 'hi' : 'en',
-                    voiceName: sameLang ? _draft.voiceName : '',
-                    voiceLocale: sameLang ? _draft.voiceLocale : v,
-                  );
-                });
-              }
-            },
-          ),
-          const SizedBox(height: 12),
-
-          _sectionTitle('VOICE PICKER (ALL SYSTEM TTS VOICES)', accent),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            value: currentVoiceKey,
-            isExpanded: true,
-            dropdownColor: HudTheme.bgMid,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: HudTheme.bgMid,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            items: voiceOptions
-                .map((v) => DropdownMenuItem(
-                      value: v['name'],
-                      child: Text(v['label']!, overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (v) {
-              final found = voiceOptions.firstWhere((e) => e['name'] == v, orElse: () => voiceOptions.first);
-              setState(() => _draft = _draft.copyWith(voiceName: found['name'], voiceLocale: found['locale']));
-            },
-          ),
-          const SizedBox(height: 12),
-
-          Text('Voice Pitch: ${_draft.voicePitch.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          Slider(
-            value: _draft.voicePitch.clamp(0.60, 1.40),
-            min: 0.60,
-            max: 1.40,
-            divisions: 16,
-            onChanged: (v) => setState(() => _draft = _draft.copyWith(voicePitch: v)),
-          ),
-
-          Text('Voice Speed: ${_draft.voiceSpeed.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          Slider(
-            value: _draft.voiceSpeed.clamp(0.70, 1.40),
-            min: 0.70,
-            max: 1.40,
-            divisions: 14,
-            onChanged: (v) => setState(() => _draft = _draft.copyWith(voiceSpeed: v)),
-          ),
-          const SizedBox(height: 10),
-
+          // Voice, accent, pitch and speed are automatic (hidden from the user).
           // 9. SAVE / TEST / BACKUP BUTTONS
           SizedBox(
             width: double.infinity,
@@ -514,53 +459,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  onPressed: () async {
-                    await _save(showToast: false);
-                    await widget.controller.speak(
-                      _draft.languageMode == 'hi' ? _activePersona.greetingHi : _activePersona.greetingEn,
-                    );
-                  },
-                  child: const Text('TEST VOICE'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.notifications_active_rounded, size: 17),
+                  label: const Text('TEST NOTIFICATION'),
                   onPressed: () => widget.controller.native.testNotificationSound(),
-                  child: const Text('TEST NOTIFICATION SOUND', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.upload_file_rounded, size: 17),
-                  label: const Text('EXPORT BACKUP'),
-                  onPressed: () async {
-                    final msg = await widget.controller.exportBackup();
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                  },
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton.icon(
-                  icon: const Icon(Icons.download_rounded, size: 17),
-                  label: const Text('IMPORT BACKUP'),
-                  onPressed: () async {
-                    final msg = await widget.controller.importBackup();
-                    if (mounted) {
-                      setState(() {
-                        _draft = widget.controller.settings;
-                        _apiKeyCtrl.text = _draft.geminiApiKey;
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                    }
-                  },
+                  style: OutlinedButton.styleFrom(foregroundColor: HudTheme.coralRed),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 17),
+                  label: const Text('RESET'),
+                  onPressed: _confirmReset,
                 ),
               ),
             ],

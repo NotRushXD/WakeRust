@@ -35,6 +35,17 @@ class AssistantController extends ChangeNotifier {
 
   AppSettings settings = const AppSettings();
   CoreState coreState = CoreState.idle;
+  bool _lastMicBusy = false;
+
+  @override
+  void notifyListeners() {
+    final busy = coreState == CoreState.listening;
+    if (busy != _lastMicBusy) {
+      _lastMicBusy = busy;
+      native.setAppMicBusy(busy);
+    }
+    super.notifyListeners();
+  }
   String liveTranscript = '';
   bool continuousListening = false;
   bool sttReady = false;

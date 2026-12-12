@@ -106,7 +106,7 @@ object PersonalityManager {
     fun isSleepDotEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SLEEP_DOT, false)
     fun setSleepDotEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_SLEEP_DOT, v).apply()
 
-    fun getSensitivity(ctx: Context): Float = prefs(ctx).getFloat(KEY_SENSITIVITY, 0.7f)
+    fun getSensitivity(ctx: Context): Float = prefs(ctx).getFloat(KEY_SENSITIVITY, 0.8f)
     fun setSensitivity(ctx: Context, v: Float) =
         prefs(ctx).edit().putFloat(KEY_SENSITIVITY, v.coerceIn(0.1f, 0.95f)).apply()
 

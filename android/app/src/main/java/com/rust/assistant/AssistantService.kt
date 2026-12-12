@@ -134,7 +134,7 @@ class AssistantService : Service() {
 
     private fun startWakeIfAllowed() {
         if (destroyed || phase != Phase.SLEEPING) return
-        if (appForeground && !testMode) return // Flutter app uses the mic while visible
+        if (appMicBusy && !testMode) return // only while the Flutter app is actually recording
         val ok = wake.start(personality)
         if (ok) lastError = null
         updateNotification()
@@ -182,7 +182,7 @@ class AssistantService : Service() {
             if (testMode) {
                 testMode = false
                 emit("wake_test_timeout", "")
-                if (appForeground && phase == Phase.SLEEPING) wake.stop()
+                if (appMicBusy && phase == Phase.SLEEPING) wake.stop()
                 stopIfBackgroundOff()
             }
         }, 30_000L)
@@ -268,6 +268,7 @@ class AssistantService : Service() {
             val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, PersonalityManager.getLang(this@AssistantService))
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
@@ -504,6 +505,7 @@ class AssistantService : Service() {
 
         @Volatile private var running = false
         @Volatile private var appForeground = false
+        @Volatile private var appMicBusy = false
         @Volatile private var instance: AssistantService? = null
 
         @JvmStatic fun isRunning(): Boolean = running
@@ -555,12 +557,18 @@ class AssistantService : Service() {
             instance?.let { s -> s.main.post { s.applyPersonalityChange() } }
         }
 
+        /** Visibility only; the wake engine keeps listening while the app is open. */
         @JvmStatic fun setAppForeground(fg: Boolean) {
             appForeground = fg
+        }
+
+        /** Flutter's own speech recogniser is using the mic: pause the wake engine meanwhile. */
+        @JvmStatic fun setAppMicBusy(busy: Boolean) {
+            appMicBusy = busy
             val s = instance ?: return
             s.main.post {
                 if (s.phase != Phase.SLEEPING || s.destroyed) return@post
-                if (fg && !s.testMode) s.wake.stop() else if (!fg) s.startWakeIfAllowed()
+                if (busy && !s.testMode) s.wake.stop() else if (!busy) s.startWakeIfAllowed()
             }
         }
 

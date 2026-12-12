@@ -1,4 +1,9 @@
 ## 5.0.0
+
+- Home: removed persona cards; compact chat preview always visible.
+- Settings: voice/accent/pitch/speed hidden (automatic); Reset button with confirmation; Test Notification (real notification + sound); backup buttons removed.
+- Wake word: keeps listening while the app is open (pauses only while the app's own mic is recording); default sensitivity 0.8; extra pronunciation variants per persona.
+- Wake mode: complex commands (planner), Spotify, timer/alarm, battery, Gemini fallback answers (uses your own key from Settings, only after wake).
 - Replaced the SpeechRecognizer fuzzy wake word with an offline open-source sherpa-onnx keyword spotter (bundled, no keys).
 - New: AssistantService, WakeWordManager, PersonalityManager, OverlayManager (floating bubble), CommandHandler.
 - New: personality cards on Home, wake word / bubble settings, Test Wake Word, Grant Permissions.

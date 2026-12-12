@@ -71,6 +71,12 @@ class NativeBridgeService {
     }
   }
 
+  Future<void> setAppMicBusy(bool busy) async {
+    try {
+      await _channel.invokeMethod('setAppMicBusy', {'busy': busy});
+    } catch (_) {}
+  }
+
   Future<void> setWakeSensitivity(double value) async {
     try {
       await _channel.invokeMethod('setWakeSensitivity', {'value': value});

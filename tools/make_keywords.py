@@ -73,17 +73,26 @@ def tokenize(phrase, pieces, model_type):
         toks += encode_word('▁' + w, pieces, model_type)
     return toks
 
-PHRASES = {'rust': 'HEY RUST', 'kite': 'HEY KITE', 'rio': 'HEY RIO'}
+# First phrase is the canonical one (its tag is reported); the rest are accent/pronunciation variants.
+PHRASES = {
+    'rust': ['HEY RUST', 'HE RUST', 'HEY RUS', 'HEY RAST'],
+    'kite': ['HEY KITE', 'HEY KIT', 'HE KITE', 'HEY KEET'],
+    'rio':  ['HEY RIO', 'HEY REO', 'HE RIO', 'HEY REEO'],
+}
 
 if __name__ == '__main__':
     bpe, tokens_txt, out = sys.argv[1:4]
     pieces, mt = load(bpe)
     vocab = {l.split()[0] for l in open(tokens_txt, encoding='utf-8') if l.strip()}
     os.makedirs(out, exist_ok=True)
-    for name, phrase in PHRASES.items():
-        toks = tokenize(phrase, pieces, mt)
-        bad = [t for t in toks if t not in vocab]
-        if bad: sys.exit(f"token(s) not in tokens.txt for '{phrase}': {bad}")
-        line = ' '.join(toks) + f' @{phrase.replace(" ", "_")}'
-        open(os.path.join(out, f'keywords_{name}.txt'), 'w', encoding='utf-8').write(line + '\n')
-        print(f'{phrase:10s} -> {line}   (model_type={mt})')
+    for name, phrases in PHRASES.items():
+        lines = []
+        for phrase in phrases:
+            toks = tokenize(phrase, pieces, mt)
+            bad = [t for t in toks if t not in vocab]
+            if bad:
+                print(f"skip '{phrase}': token(s) not in tokens.txt: {bad}")
+                continue
+            lines.append(' '.join(toks) + f' @{phrases[0].replace(" ", "_")}')
+        open(os.path.join(out, f'keywords_{name}.txt'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+        print(name, '->', *lines, sep='\n   ')
