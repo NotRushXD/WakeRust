@@ -1,8 +1,12 @@
 ## 5.0.0
 
+- Chat brain fix: Gemini was given the OLDEST 10 messages (so it got stuck repeating old answers); now uses the latest turns only, plus a stronger general-assistant prompt. Plain chat skips the extra intent call (faster).
+- Reset now clears every option (app settings, wake/bubble prefs, persona, API key).
+
 - Home: removed persona cards; compact chat preview always visible.
 - Settings: voice/accent/pitch/speed hidden (automatic); Reset button with confirmation; Test Notification (real notification + sound); backup buttons removed.
 - Wake word: keeps listening while the app is open (pauses only while the app's own mic is recording); default sensitivity 0.8; extra pronunciation variants per persona.
+- Wake: 5 s listen window then back to sleep (talking is not cut off); partial wake lock + auto-gain so it works with screen off/locked and quiet speech.
 - Wake mode: complex commands (planner), Spotify, timer/alarm, battery, Gemini fallback answers (uses your own key from Settings, only after wake).
 - Replaced the SpeechRecognizer fuzzy wake word with an offline open-source sherpa-onnx keyword spotter (bundled, no keys).
 - New: AssistantService, WakeWordManager, PersonalityManager, OverlayManager (floating bubble), CommandHandler.

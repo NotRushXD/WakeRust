@@ -71,6 +71,8 @@ class NativeBridgeService {
     }
   }
 
+  Future<void> resetAssistantPrefs() async => _invokeVoid('resetAssistantPrefs');
+
   Future<void> setAppMicBusy(bool busy) async {
     try {
       await _channel.invokeMethod('setAppMicBusy', {'busy': busy});

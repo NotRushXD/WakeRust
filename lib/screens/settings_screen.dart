@@ -59,7 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: HudTheme.bgMid,
         title: const Text('Reset settings?'),
-        content: const Text('Warning: this will reset all settings to default. Do you want to reset?'),
+        content: const Text('Warning: this will reset ALL settings to default (wake word, bubble, persona, Gemini API key, everything). Do you want to reset?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCEL')),
           TextButton(
@@ -70,15 +70,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (yes != true) return;
-    // Keep the Gemini key and city; everything else goes back to defaults.
-    final fresh = AppSettings(
-      geminiApiKey: _apiKeyCtrl.text.trim(),
-      lastCity: _draft.lastCity,
-      lastLat: _draft.lastLat,
-      lastLon: _draft.lastLon,
-    );
-    setState(() => _draft = fresh);
-    await widget.controller.updateSettings(fresh);
+    await widget.controller.resetAllSettings();
+    if (!mounted) return;
+    setState(() {
+      _draft = widget.controller.settings;
+      _apiKeyCtrl.text = _draft.geminiApiKey;
+    });
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings reset to default')));
     }

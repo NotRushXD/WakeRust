@@ -124,6 +124,7 @@ class AssistantService : Service() {
         destroyRecognizer()
         try { tts?.stop(); tts?.shutdown() } catch (_: Exception) {}
         releaseWakeLock()
+        dropSleepLock()
         io.shutdownNow()
         super.onDestroy()
     }
@@ -135,6 +136,7 @@ class AssistantService : Service() {
     private fun startWakeIfAllowed() {
         if (destroyed || phase != Phase.SLEEPING) return
         if (appMicBusy && !testMode) return // only while the Flutter app is actually recording
+        holdSleepLock()
         val ok = wake.start(personality)
         if (ok) lastError = null
         updateNotification()
@@ -229,7 +231,11 @@ class AssistantService : Service() {
             recognizer = r
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
+                override fun onBeginningOfSpeech() {
+                    // user is talking: do not cut them off at 5s
+                    main.removeCallbacks(listenTimeout)
+                    main.postDelayed(listenTimeout, SPEECH_MAX_MS)
+                }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
@@ -241,7 +247,7 @@ class AssistantService : Service() {
                     val left = LISTEN_MS - (System.currentTimeMillis() - listenStartedAt)
                     val fatal = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                     if (!fatal && left > 1500L) {
-                        // keep listening until the full 10 seconds are used
+                        // keep listening until the 5 second window is used
                         main.postDelayed({ launchRecognizer() }, 300L)
                     } else {
                         main.removeCallbacks(listenTimeout)
@@ -476,6 +482,22 @@ class AssistantService : Service() {
 
     // ------------------------------------------------------------------ helpers
 
+    private var sleepLock: PowerManager.WakeLock? = null
+
+    /** Keeps the CPU awake so the wake word still works with the screen off / phone locked. */
+    private fun holdSleepLock() {
+        try {
+            if (sleepLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            sleepLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rust:wakeword").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) {}
+    }
+
+    private fun dropSleepLock() {
+        try { if (sleepLock?.isHeld == true) sleepLock?.release() } catch (_: Exception) {}
+        sleepLock = null
+    }
+
     private fun acquireWakeLock() {
         try {
             if (wakeLock?.isHeld == true) return
@@ -501,7 +523,8 @@ class AssistantService : Service() {
         const val ACTION_STOP = "com.rust.assistant.ASSISTANT_STOP"
         const val ACTION_TEST = "com.rust.assistant.ASSISTANT_TEST"
         private const val FOREGROUND_ID = 90422
-        private const val LISTEN_MS = 10_000L
+        private const val LISTEN_MS = 5_000L        // silence window after wake, then back to sleep
+        private const val SPEECH_MAX_MS = 15_000L   // once the user starts talking
 
         @Volatile private var running = false
         @Volatile private var appForeground = false

@@ -580,6 +580,14 @@ class AssistantController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Resets EVERY option (app settings, wake/bubble prefs, API key, persona) to factory defaults.
+  Future<void> resetAllSettings() async {
+    await native.resetAssistantPrefs();
+    await updateSettings(const AppSettings());
+    await refreshAssistantConfig();
+    notifyListeners();
+  }
+
   Future<void> updateSettings(AppSettings next) async {
     settings = next;
     await db.saveSettings(settings);

@@ -81,6 +81,8 @@ object PersonalityManager {
     const val KEY_SENSITIVITY = "wake_sensitivity"
     const val KEY_LANG = "wake_lang"
 
+    fun resetAll(ctx: Context) { prefs(ctx).edit().clear().apply() }
+
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

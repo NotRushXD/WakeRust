@@ -200,6 +200,12 @@ public class RustNativeBridge implements MethodChannel.MethodCallHandler {
                     result.success(true);
                     break;
                 }
+                case "resetAssistantPrefs": {
+                    AssistantService.stop(ctx);
+                    PersonalityManager.INSTANCE.resetAll(ctx);
+                    result.success(true);
+                    break;
+                }
                 case "setAppMicBusy": {
                     Boolean busy = call.argument("busy");
                     AssistantService.setAppMicBusy(busy != null && busy);

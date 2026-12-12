@@ -140,12 +140,19 @@ class WakeWordManager(
             val shorts = ShortArray(CHUNK)
             val floats = FloatArray(CHUNK)
             var detected = false
+            var gain = 1f // gentle auto-gain so quiet / far speech still reaches the model
 
             while (!run.stop.get() && !detected) {
                 val n = rec.read(shorts, 0, CHUNK)
                 if (n < 0) throw IllegalStateException("Microphone read error ($n).")
                 if (n == 0) continue
-                for (i in 0 until n) floats[i] = shorts[i] / 32768f
+                var peak = 0
+                for (i in 0 until n) { val a = if (shorts[i] < 0) -shorts[i].toInt() else shorts[i].toInt(); if (a > peak) peak = a }
+                if (peak > 600) { // ignore pure silence/noise floor
+                    val target = (9000f / peak).coerceIn(1f, 6f)
+                    gain += (target - gain) * 0.2f
+                }
+                for (i in 0 until n) floats[i] = (shorts[i] * gain / 32768f).coerceIn(-1f, 1f)
                 stream.acceptWaveform(if (n == CHUNK) floats else floats.copyOf(n), SAMPLE_RATE)
 
                 while (sp.isReady(stream)) {

@@ -56,6 +56,16 @@ Rules:
 - Never invent actions. If unsure, output NONE.
 ''';
 
+  static final RegExp _cue = RegExp(
+    r'\b(open|launch|start|call|dial|phone|play|search|find|watch|remind|reminder|alarm|timer|set|turn|switch|volume|mute|flashlight|torch|'
+    r'send|text|message|whatsapp|email|mail|note|remember|add|list|calendar|event|weather|battery|record|silent|vibrate|'
+    r'kholo|khol|chalao|chala|lagao|laga|karo|kardo|kar do|bhejo|bhej|dhundo|sunao|dikhao|bata|jagao|yaad|band|chalu|ek aur|wahi)\b',
+    caseSensitive: false,
+  );
+
+  static bool _looksLikeAction(String t) =>
+      _cue.hasMatch(t) || RegExp(r'[\u0900-\u097F]').hasMatch(t) || t.split(' ').length > 6;
+
   Future<String?> normalize({
     required String apiKey,
     required String model,
@@ -65,6 +75,7 @@ Rules:
     if (apiKey.trim().isEmpty) return null;
     final text = userText.trim();
     if (text.isEmpty || text.length > 300) return null;
+    if (!_looksLikeAction(text)) return null; // plain chat: skip this extra call, answer directly (faster)
 
     final ctx = recent.where((m) => m.role != 'system').toList();
     final tail = ctx.length > 4 ? ctx.sublist(ctx.length - 4) : ctx;
